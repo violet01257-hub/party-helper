@@ -108,7 +108,7 @@ def food_options(s):
                                     ("픽업", f["pickup_price"], f["pickup_min"] + s["travel_min"])):
             if price:
                 arrive = order + minutes
-                out.append({"food": f["name"], "way": way, "count": f"{count}{f['unit']}", "total": price * count, "arrive": to_clock(arrive),
+                out.append({"food": f["name"], "way": way, "count": f"{count}{f['unit']}", "n": count, "unit": f["unit"], "price": price, "serves": f["serves"], "total": price * count, "arrive": to_clock(arrive),
                             "in_time": start <= arrive <= limit, "in_budget": price * count <= budget(s)})
     return out
 

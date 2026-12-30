@@ -293,13 +293,32 @@ def fee():
     h = here()
     s = h.s
     st.title("🧮 회비 계산", anchor=False)
-    total = st.number_input("장소 대여비를 뺀 준비 비용 (원)", 0, 1_000_000_000, sum(i["price"] for i in s["items"]), 1000, key=f"fee_total_{h.row['version']}", persist_state="session",       # 준비물을 고치면 버전이 바뀌어 새 합계로 시작한다
-                            help="준비물 가격을 모두 더한 값으로 시작합니다. 음식값까지 넣어 바꿔 보세요.")
-    cost = party.split_cost(s, int(total))
-    for col, label, value in zip(st.columns(3), ("남은 회비", "모자라는 돈", "한 사람당 더 낼 돈"), (cost["budget"], cost["short"], cost["per_person"])):
+    v = h.row["version"]                                # 모임 설정을 고치면 버전이 바뀌어 새 값으로 시작한다
+    goods = st.number_input("준비물 비용 (원)", 0, 1_000_000_000, sum(i["price"] for i in s["items"]), 1000, key=f"fee_goods_{v}", persist_state="session", help="준비물 가격을 모두 더한 값으로 시작합니다. 장소 대여비는 이미 뺐으니 넣지 않습니다.")
+    menu = {f"{o['food']} {o['way']} (1{o['unit']} {o['price']:,}원)": o for o in party.food_options(s)}
+    food = 0
+    if menu:
+        picked = st.multiselect("음식", list(menu), key=f"fee_food_{v}", persist_state="session", placeholder="먹을 음식을 골라 주세요")
+        served = 0
+        for name in picked:
+            o = menu[name]
+            count = st.number_input(f"{md(o['food'])} {o['way']} 개수 ({md(o['unit'])})", 0, 1000, o["n"], key=f"fee_count_{v}_{o['food']}_{o['way']}", persist_state="session")
+            food += int(count) * o["price"]
+            served += int(count) * o["serves"]
+        if picked:
+            st.caption(f"음식값 {food:,}원 · 모두 {served}인분 ({s['people']}명){' · 음식이 모자랄 수 있습니다' if served < s['people'] else ''}")
+    else:
+        st.caption("모임 설정에 음식을 적으면 여기서 골라 더할 수 있습니다.")
+    cost = party.split_cost(s, int(goods) + food)
+    left = cost["budget"] - cost["total"]
+    for col, label, value in zip(st.columns(3), ("쓸 수 있는 돈", "준비물 + 음식", "모자라는 돈" if left < 0 else "쓰고 남는 돈"), (cost["budget"], cost["total"], abs(left))):
         col.metric(label, f"{value:,}원", border=True)
-    st.text(f"처음 회비 {party.collected(s):,}원 ({s['fee']:,}원 × {s['people']}명 + 지원금 {s['support']:,}원)\n− 장소 대여비 {s['room']:,}원")
-    st.caption(f"{s['people']}명이 나누고, 100원 단위로 올립니다.")
+    if left < 0:
+        st.warning(f"**한 사람당 {cost['per_person']:,}원**씩 더 내면 됩니다. ({s['people']}명, 100원 단위 올림)", icon="💸")
+    else:
+        st.success("지금 회비로 충분합니다. 더 걷지 않아도 됩니다.")
+    st.text(f"쓸 수 있는 돈 = {s['fee']:,}원 × {s['people']}명 + 지원금 {s['support']:,}원 − 장소 대여비 {s['room']:,}원")
+    st.caption("숫자를 바꾸고 Enter를 누르면 다시 계산합니다. 여기서 고른 음식과 금액은 저장되지 않고 내 화면에서만 계산됩니다. 가격을 바꾸려면 모임 설정에서 고쳐 주세요.")
     if h.who.can("settings"):
         st.page_link(st.session_state["_pages"]["settings"], label="회비·지원금·장소 대여비 고치기", icon="⚙️")
     if h.who.is_staff:
