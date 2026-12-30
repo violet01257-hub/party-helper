@@ -81,11 +81,14 @@ def landing(store, yearend):
             a, b = st.columns(2)
             people = a.number_input("인원", 1, party.MAX_PEOPLE, 6)
             fee = b.number_input("한 사람당 회비 (원)", 0, 100_000_000, 15000, 1000)
+            a, b = st.columns(2)
+            support = a.number_input("지원금 (원, 없으면 0)", 0, 100_000_000, 0, 1000)
+            room = b.number_input("장소 대여비 (원, 없으면 0)", 0, 100_000_000, 0, 1000)
             password = st.text_input("모임장 비밀번호 (8자 이상)", type="password", max_chars=64, help="설정을 고칠 때 씁니다. 잊으면 되찾을 수 없으니 적어 두세요.")
             need = os.getenv("CREATE_CODE")
             code = st.text_input("초대 코드", type="password", max_chars=64) if need else None
             if st.form_submit_button("모임 만들기", type="primary"):
-                raw = party.new_settings(title, day, start.strftime("%H:%M"), end.strftime("%H:%M"), place, city, int(people), int(fee), yearend) | {"theme": mode}
+                raw = party.new_settings(title, day, start.strftime("%H:%M"), end.strftime("%H:%M"), place, city, int(people), int(fee), yearend) | {"theme": mode, "support": int(support), "room": int(room)}
                 settings, problems = party.clean(raw)
                 if len(password) < 8:
                     problems.append("비밀번호는 8자 이상이어야 합니다.")

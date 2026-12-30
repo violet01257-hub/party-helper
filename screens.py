@@ -114,6 +114,7 @@ def settings():
         cols = st.columns(4)
         for col, (key, label, step) in zip(cols, (("people", "인원", 1), ("fee", "한 사람당 회비", 1000), ("support", "지원금", 1000), ("room", "장소 대여비", 1000))):
             raw[key] = col.number_input(label, 1 if key == "people" else 0, value=s[key], step=step)
+        st.caption("남은 예산 = 회비 × 인원 + 지원금 − 장소 대여비. 장소 대여비는 준비물에 또 넣지 마세요. 두 번 빠집니다.")
         raw["diet"] = st.text_input("못 먹는 음식과 주의할 점", s["diet"], max_chars=300, help="참여자 모두에게 보입니다. 이름은 빼고 적는 것이 좋습니다.")
         raw["members"] = st.text_input("멤버 이름 (쉼표로 나누기)", ", ".join(s["members"]), help="참여자 모두에게 보입니다. 별명도 좋습니다.").split(",")
         raw["roles"] = st.text_input("역할 (쉼표로 나누기)", ", ".join(s["roles"])).split(",")
@@ -292,12 +293,15 @@ def fee():
     h = here()
     s = h.s
     st.title("🧮 회비 계산", anchor=False)
-    total = st.number_input("장소 대여비를 뺀 준비 비용 (원)", 0, 1_000_000_000, sum(i["price"] for i in s["items"]), 1000, key="fee_total", persist_state="session")
+    total = st.number_input("장소 대여비를 뺀 준비 비용 (원)", 0, 1_000_000_000, sum(i["price"] for i in s["items"]), 1000, key=f"fee_total_{h.row['version']}", persist_state="session",       # 준비물을 고치면 버전이 바뀌어 새 합계로 시작한다
+                            help="준비물 가격을 모두 더한 값으로 시작합니다. 음식값까지 넣어 바꿔 보세요.")
     cost = party.split_cost(s, int(total))
     for col, label, value in zip(st.columns(3), ("남은 회비", "모자라는 돈", "한 사람당 더 낼 돈"), (cost["budget"], cost["short"], cost["per_person"])):
         col.metric(label, f"{value:,}원", border=True)
     st.text(f"처음 회비 {party.collected(s):,}원 ({s['fee']:,}원 × {s['people']}명 + 지원금 {s['support']:,}원)\n− 장소 대여비 {s['room']:,}원")
     st.caption(f"{s['people']}명이 나누고, 100원 단위로 올립니다.")
+    if h.who.can("settings"):
+        st.page_link(st.session_state["_pages"]["settings"], label="회비·지원금·장소 대여비 고치기", icon="⚙️")
     if h.who.is_staff:
         st.subheader("AI에게 맡기기", anchor=False)
         question_box("fee", {"준비물 모두": "준비물을 모두 사면 한 사람당 얼마 더 내?", "예산 확인": "지금 예산이 얼마 남았어?"}, lambda q: h.work.agent(q, ["get_info", "get_item", "split_cost"]))
