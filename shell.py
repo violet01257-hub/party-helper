@@ -115,6 +115,7 @@ def main(edition="all"):
     yearend = edition == "yearend"
     name, icon = ("연말 파티 도우미", "🎄") if yearend else ("모임 준비 도우미", "🎈")
     st.set_page_config(page_title=name, page_icon=icon)
+    ui.keep_settings()
     store = open_store(edition)
     tidy(edition)
     ss = st.session_state

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import openai
 import streamlit as st
+from streamlit import config
 
 import ai
 import classic
@@ -95,6 +96,8 @@ BASE = """
 .stApp .st-key-new_game button { background: transparent; border: 1.5px dashed var(--muted); color: var(--muted); box-shadow: none; } .stApp .st-key-new_game button p { font-size: .85rem; }
 .stApp :is(button, a, summary):focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 /* 입력 칸과 상자 */
+.st-key-card :is(input, textarea, [data-testid="stDateInputField"], [data-testid="stTimeInputTimeDisplay"], [data-baseweb="select"]), .st-key-card :is([data-testid="stDateInputField"], [data-testid="stTimeInputTimeDisplay"], [data-baseweb="select"]) * { color: var(--ink); -webkit-text-fill-color: currentColor; caret-color: var(--ink); }
+.st-key-card :is(input, textarea)::placeholder { color: #6B7278; opacity: 1; }
 .st-key-card :is([data-testid="stTextInputRootElement"], [data-testid="stNumberInputContainer"], [data-testid="stTextAreaRootElement"], [data-baseweb="select"] > div, [data-testid="stDateInputField"], [data-testid="stTimeInputTimeDisplay"]) { background: var(--bg); border: 2px solid var(--ink); border-radius: 12px; }
 .st-key-card :is([data-testid="stExpander"] details, [data-testid="stCode"]) { border: 2px solid var(--ink); border-radius: 16px; background: var(--bg); }
 .st-key-card [data-testid="stAlertContainer"] { border: 2px solid var(--ink); border-radius: 16px; } .st-key-card [data-testid="stAlertContainer"] p { color: var(--ink); }
@@ -125,6 +128,19 @@ def yearend():
 
 def palette(mode, skin="grape"):
     return classic.COLORS if yearend() else MODES[mode] | (SKINS[skin] if mode == "study" else {})
+
+
+# .streamlit/config.toml과 같은 값. 그 파일을 빠뜨리고 배포해도 다크 모드에서 글자가 흐려지거나 방문자에게 에러 내용이 보이지 않게 한다
+SETTINGS = {"theme.base": "light", "theme.primaryColor": "#1B262C", "theme.backgroundColor": "#FFFFFF", "theme.secondaryBackgroundColor": "#F4F4F0", "theme.textColor": "#1B262C",
+            "client.showErrorDetails": "none", "client.toolbarMode": "viewer"}
+
+
+def keep_settings():
+    missing = {k: v for k, v in SETTINGS.items() if config.get_option(k) != v}
+    if missing:
+        for k, v in missing.items():
+            config.set_option(k, v)
+        st.rerun()                                      # 화면 색은 다음 실행부터 바뀐다
 
 
 def style(mode, skin):
