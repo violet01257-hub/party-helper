@@ -510,6 +510,14 @@ __TOUCH__
 </style>
 """.replace("__SANTA__", SANTA).replace("__ROUND__", ROUND).replace("__SIGN__", SIGN).replace("__BACK__", SACK_BACK).replace("__FRONT__", SACK_FRONT).replace("__ARM__", arm_css()).replace("__HAND__", MITTEN).replace("__SLEEVE__", str(SLEEVE)).replace("__SNOW__", SNOW).replace("__CAP__", CAP).replace("__TWINKLE__", TWINKLE).replace("__ARTS__", " ".join(f"--art{k}: {ornament(*o)};" for k, o in enumerate(ORNAMENTS))).replace("__BANK__", BANK).replace("__TOUCH__", snow_css())
 
+# 입체 공: 왼쪽 위에서 빛을 받는다. 앞에서부터 반짝이는 점, 바닥에서 되비친 빛, 밝은 면에서 그늘로 넘어가는 공 색
+SPHERE = ("radial-gradient(ellipse 17% 11% at 33% 17%, rgba(255,255,255,.95), rgba(255,255,255,.55) 55%, transparent), "
+          "radial-gradient(circle at 60% 104%, rgba(255,255,255,.38), transparent 30%), "
+          "radial-gradient(circle at 36% 28%, color-mix(in srgb, var(--flat) 58%, #fff), var(--flat) 42%, color-mix(in srgb, var(--flat) 62%, #000) 82%, color-mix(in srgb, var(--flat) 42%, #000))")
+# 공에 붙은 흰 번호판. 공의 둥근 면을 따라 아래쪽이 살짝 어둡다
+PLATE = ("display: flex; align-items: center; justify-content: center; width: 62%; height: 62%; border-radius: 50%; line-height: 1; color: #1B262C; "
+         "background: radial-gradient(circle at 40% 30%, #fff 45%, #E3E1DA); box-shadow: 0 0 0 .5px rgba(0,0,0,.18);")
+
 # 실제 추첨기 버전: 투명한 둥근 통. 진열대가 내려가 공을 쏟고, 아래에서 바람이 불고, 맨 위 뚜껑으로 공이 나온다
 REAL_STYLE = """
 <style>
@@ -531,13 +539,13 @@ REAL_STYLE = """
 .wind i { position: absolute; bottom: 74px; width: 5px; height: 60px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 22%, transparent); opacity: 0; z-index: 1; animation: wind .55s linear infinite; }
 @keyframes wind { 0% { opacity: 0; transform: scaleY(.3); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-170px); } }
 .wind { animation: appear .01s linear reverse both; }
-.lotto.mini { background: var(--flat); border: 1.5px solid var(--ink); box-shadow: none; text-shadow: none; z-index: 2; color: var(--ondot); }
-.mini.out { z-index: 4; } .mini b { font-weight: 800; font-size: 12px; }
+.lotto.mini { background: __SPHERE__; border: 0; box-shadow: 0 2px 3px rgba(0,0,0,.38); text-shadow: none; z-index: 2; }
+.mini.out { z-index: 4; } .lotto.mini b { __PLATE__ width: 53%; height: 53%; font-weight: 800; font-size: 10.5px; letter-spacing: -.05em; }
 @keyframes exit { 30% { transform: translate(var(--tx), var(--ly)); } 62% { transform: translate(var(--tx), var(--uy)); } to { transform: translate(var(--tx), var(--ty)) scale(3); } }
 @media (max-width: 640px) { .dome { zoom: .58; } }
 @media (prefers-reduced-motion: reduce) { .tray.gone, .wind { display: none; } .lid { animation: none !important; } }
 </style>
-""".replace("__LEAD__", str(LEAD))
+""".replace("__LEAD__", str(LEAD)).replace("__SPHERE__", SPHERE).replace("__PLATE__", PLATE)
 for _name, _at in (("__OPEN__", MIX - .15), ("__WIDE__", MIX), ("__SHUT__", MIX + RISE * .6), ("__DONE__", MIX + RISE * .8)):
     REAL_STYLE = REAL_STYLE.replace(_name, f"{_at / CYCLE * 100:.1f}")
 
@@ -548,11 +556,11 @@ RACK_STYLE = """
 .row { gap: 12px; padding: 16px; background: var(--bg); border: 2px solid var(--ink); border-radius: 18px; }
 .slot, .final .lotto { width: 52px; height: 52px; margin: 0; }
 .slot { border: 2px dashed color-mix(in srgb, var(--ink) 35%, transparent); background: rgba(255,255,255,.6); display: flex; align-items: center; justify-content: center; font-weight: 800; color: color-mix(in srgb, var(--ink) 60%, transparent); }
-.stApp :is(.slot, .final) .lotto { background: var(--flat); border: 2px solid var(--ink); box-shadow: 0 3px 0 var(--ink); text-shadow: none; font-size: 1.15rem; color: var(--ondot); }
+.stApp :is(.slot, .final) .lotto { background: __SPHERE__; border: 0; box-shadow: 0 5px 7px -1px rgba(0,0,0,.42); text-shadow: none; font-size: 1.15rem; }
 .stApp :is(.slot, .final) .lotto::before, .stApp :is(.slot, .final) .lotto::after { content: none; }
-.stApp :is(.slot, .final) .lotto b { position: static; background: none; box-shadow: none; color: inherit; font-weight: 800; }
+.stApp :is(.slot, .final) .lotto b { position: static; __PLATE__ font-weight: 800; }
 .slot:has(.lotto) { color: transparent; }
-.stApp .legend i { background: var(--flat); border: 1.5px solid var(--ink); box-sizing: border-box; }
+.stApp .legend i { background: __SPHERE__; border: 0; width: 1em; height: 1em; }
 .plus { color: var(--ink); font-weight: 800; }
 .final { border-top: 2px dashed var(--muted); } .stApp .final h3 { color: var(--ink); font-size: 1.15rem; font-weight: 800; }
 .pending { animation: popIn .25s cubic-bezier(.34, 1.56, .64, 1) forwards; }
@@ -560,7 +568,7 @@ RACK_STYLE = """
 .st-key-tree { background: var(--bg); border: 2.5px solid var(--ink); border-radius: 20px; padding: 14px; }
 @media (max-width: 640px) { .row { gap: 6px; padding: 12px 6px; } .slot, .final .lotto { zoom: .74; } }
 </style>
-"""
+""".replace("__SPHERE__", SPHERE).replace("__PLATE__", PLATE)
 
 # 효과음: 소리 파일 없이 브라우저(Web Audio)로 직접 만든다. st.html은 스크립트를 막아서 st.iframe으로 넣는다.
 # SYNTH는 추첨(SOUND)과 트리(TREE)가 함께 쓰는 악기 모음이다. 잔향은 넣지 않고, 낮은 소리는 깎는다
@@ -806,7 +814,7 @@ def party():
 def paint(n):
     """번호대에 맞는 공의 색과 그림 (CSS 변수)"""
     k = next(k for k, band in enumerate(BANDS) if n <= band[0])
-    flat = f"--flat:{BANDS[k][2]};--ondot:{'#1B262C' if k in (0, 4) else '#fff'};"      # 밝은 공에는 먹색 번호
+    flat = f"--flat:{BANDS[k][2]};"
     if party():
         return flat + f"--c:{ORNAMENTS[k][0]};--num:{ORNAMENTS[k][4]};--art:var(--art{k})"
     return flat + f"--c:{BANDS[k][2]}"
