@@ -1,6 +1,5 @@
 """역할 정하기: 사다리를 타거나 공을 뽑는다. 누구나 해 볼 수 있고, 결과를 모임에 저장하는 것은 스태프부터다
 그림과 움직임은 router_app.py, 사다리 규칙은 d2_2_router+.py에서 옮겨 왔다"""
-import base64
 import html
 import random
 import re
@@ -8,7 +7,9 @@ import uuid
 
 import streamlit as st
 
-from ui import here, md
+import art
+import scenes
+from ui import here, md, palette
 
 LADDER = "사다리·추첨으로 정하기"
 MODES = ["🪜 사다리 타기", "🎰 추첨하기"]
@@ -35,13 +36,16 @@ SPOTS = [(60, 150), (112, 160), (164, 152), (214, 158), (86, 108), (140, 104),
 STYLE = """
 <style>
 .info { display: grid; grid-template-columns: max-content 1fr; gap: .6rem; margin-bottom: .3rem; font-size: 1.4rem; line-height: 1.4; word-break: keep-all; }
-.ladder img { width: 100%; height: auto; display: block; }
+.ladder { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--board-accent, var(--badge)) transparent; border-radius: 14px; }
+.ladder .wide { position: relative; } .ladder img { width: 100%; height: auto; display: block; }
+.ladder i { position: absolute; top: 0; width: 1px; height: 1px; scroll-initial-target: nearest; scroll-margin-inline: 120px; }
 [data-testid="stElementContainer"]:has(iframe) { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }  /* 효과음 칸은 숨긴다 */
-.mode-ladder { background: var(--bg); border: 2px solid var(--ink); border-radius: 18px; padding: 1rem; text-align: center; }
+.mode-ladder { background: var(--board-bg); border: 3px solid var(--board-border); border-radius: 18px; overflow: hidden; text-align: center; }
+.mode-ladder .hint { padding: .8rem 1rem .7rem; } .mode-ladder .ladder { border-radius: 0; }
 
 /* 추첨 무대: 유리 통 안에서 번호 공이 통통 튄다 */
 .stage { background: var(--board-bg); border: 3px solid var(--board-border); border-radius: 18px; padding: 1rem 1rem 1.2rem; text-align: center; }
-.hint { font-size: 1.25rem; font-weight: 800; color: var(--ink); } .stage .hint { color: var(--board-ink); }
+.hint { font-size: 1.25rem; font-weight: 800; color: var(--ink); } .stage .hint, .mode-ladder .hint { color: var(--board-ink); }
 .hint b { color: var(--ink); background: var(--badge); padding: 0 .3em; border-radius: 8px; }
 .dome { position: relative; width: 300px; height: 250px; margin: 4rem auto 0;
         border-radius: 150px 150px 46px 46px / 140px 140px 34px 34px;
@@ -227,45 +231,138 @@ def result_html(drawn, shown, fresh, at):
     return f'<div class="balls">{"".join(balls)}</div>'
 
 
-def dark(i):
-    """밝은 공 색은 크림색 바탕에서 안 보이므로 사다리 선과 글자는 조금 어둡게 쓴다"""
-    return f"color-mix(in srgb, {color(i)} 70%, #000)"
-
-
-# 사다리 그림 안에서만 쓰는 스타일. 그림은 <img>로 넣으므로(st.html은 SVG를 지운다) 스타일도 그림 안에 넣는다
+# ------------------------------------------------------------ 사다리 그림
+# 그림은 <img>로 넣으므로(st.html은 SVG를 지운다) 색, 글꼴, 움직임을 모두 그림 안에 넣는다
 LADDER_STYLE = """<style>
-text { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; font-size: 18px; font-weight: 700; }
+text { font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-weight: 800; text-anchor: middle; }
 @keyframes walk { to { stroke-dashoffset: 0; } }
-@keyframes pop { 0% { opacity: 0; transform: scale(.2); } 70% { opacity: 1; transform: scale(1.3); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes pop { 0% { opacity: 0; transform: scale(.2); } 70% { opacity: 1; transform: scale(1.2); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes gone { to { opacity: 0; } }
+@keyframes hop { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+@keyframes twinkle { from { opacity: .35; } to { opacity: 1; } }
 .pending { opacity: 0; transform-box: fill-box; transform-origin: center; animation: pop .5s ease-out forwards; }
-@media (prefers-reduced-motion: reduce) { path, .pending { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; } }
+.gone { animation: gone .15s linear forwards; }
+.hop { animation: hop .22s ease-in-out infinite alternate; }
+.twinkle { animation: twinkle 1.1s ease-in-out infinite alternate; }
+.rest { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    path, g, circle { animation: none !important; }
+    path { stroke-dashoffset: 0 !important; } .pending { opacity: 1 !important; } .gone, .move { display: none; } .rest { display: inline; }
+}
 </style>"""
+GAP, TOP, ROW = 96, 116, 32       # 세로줄 사이, 세로줄이 시작하는 높이, 가로줄 사이 (그림 안의 단위)
+MIN_WIDTH = 588                   # 사람이 적어도 그림이 너무 커지지 않게 하는 최소 폭
+LOOK = {                          # 모드별 기둥 색 둘(줄무늬), 가로줄, 상자 색들, 상자 리본, 바닥, 토끼가 쓰는 것
+    "xmas": (("#FFFFFF", "#E63946"), "#F4D35E", ("#E63946", "#2D9A63", "#4C8FD6"), "#FFE9A8", "#F4F9FF", scenes.SANTA_HAT),
+    "celebrate": (("#FFFFFF", "#FF9FB0"), "#FFD166", ("#FF8A73", "#8CCFD3", "#B79AE8"), "#FFF6EA", "#FFD9A0", scenes.PARTY_HAT),
+    "party": (("#C98A4B", "#B87638"), "#F0C27F", ("#219EBC", "#FB8500", "#5FA35A"), "#FFE8B8", "#A9CF8E", scenes.BOW),
+    "study": (("#FFD45C", "#F2B632"), "#B79AE8", ("#7B4BCE", "#3F8F5B", "#4C7FD0"), "#F2E8CF", "#E6DFF6", scenes.GLASSES),
+}
+
+
+def fold(text, width, lines):
+    """글을 한 줄 width칸(한글 한 자가 1칸)으로 나눈다. lines줄을 넘으면 끝을 …로 줄인다"""
+    size = lambda t: sum(1 if ord(c) > 0x2E7F else .62 for c in t)
+    out = [""]
+    for word in text.split(" "):
+        if out[-1] and size(out[-1] + " " + word) <= width:
+            out[-1] += " " + word
+            continue
+        if out[-1]:
+            out.append("")
+        for c in word:                    # 한 낱말이 한 줄보다 길면 글자에서 끊는다
+            if size(out[-1] + c) > width:
+                out.append("")
+            out[-1] += c
+    return out if len(out) <= lines else out[:lines - 1] + [out[lines - 1][:-1] + "…"]
+
+
+def tag(x, y, text, fill, edge, lines, size=19):
+    """이름표: (x, y)는 위쪽 가운데. 글이 길면 줄을 나눈다"""
+    rows = fold(text, (GAP - 14) / size, lines)
+    h = len(rows) * (size + 3) + 8
+    out = f'<rect x="{x - GAP / 2 + 4}" y="{y}" width="{GAP - 8}" height="{h}" rx="{min(13, h / 2)}" fill="{fill}" stroke="{edge}" stroke-width="2.5"/>'
+    return out + "".join(f'<text x="{x}" y="{y + size + 2 + k * (size + 3)}" font-size="{size}" fill="#1B262C">{html.escape(r)}</text>' for k, r in enumerate(rows))
+
+
+def number_ball(x, y, i):
+    return (f'<circle cx="{x}" cy="{y}" r="18" fill="{color(i)}" stroke="{scenes.LINE}" stroke-width="2.5"/><ellipse cx="{x - 7}" cy="{y - 9}" rx="5" ry="3" fill="#fff" opacity=".8"/>'
+            f'<text x="{x}" y="{y + 7}" font-size="19" fill="#1B262C">{i + 1}</text>')
+
+
+def gift_box(x, y, body, ribbon, opened):
+    """(x, y)는 바닥 가운데. 닫힌 상자에는 ?가 있고, 열리면 뚜껑이 튀어 오르고 별이 나온다"""
+    line = f'stroke="{scenes.LINE}" stroke-width="2.5" stroke-linejoin="round"'
+    bow = f'<path d="M0 -44 C-24 -64 -24 -38 0 -44 C24 -64 24 -38 0 -44Z" fill="{ribbon}" {line}/>'
+    lid = f'<rect x="-30" y="-44" width="60" height="13" rx="4" fill="{body}" {line}/>{bow}'
+    base = f'<rect x="-26" y="-32" width="52" height="32" rx="4" fill="{body}" {line}/>'
+    if opened:
+        inside = (f'<path d="M-26 -32 H26 L20 -25 H-20Z" fill="{scenes.LINE}" opacity=".55"/>' + art.star(0, -40, 11, "#FFD54A") + art.spark(-17, -46, 8, "#FFF1B0") + art.spark(17, -50, 7, "#FFF1B0"))
+        return f'<g transform="translate({x} {y})">{base}{inside}<g transform="translate(25 -22) rotate(38) scale(.72)">{lid}</g></g>'
+    return f'<g transform="translate({x} {y})">{base}{lid}<circle cx="0" cy="-15" r="11.5" fill="#fff"/><text x="0" y="-8.5" font-size="18" fill="#1B262C">?</text></g>'
+
+
+def backdrop(mode, width, height, floor, colors, ground):
+    """모드에 맞는 배경: 하늘, 위쪽 장식, 상자가 놓이는 바닥"""
+    rand = random.Random(7)               # 다시 그려도 같은 자리에 놓인다
+    bg, night = colors["board-bg"], mode == "xmas"
+    out = f'<rect width="{width}" height="{height}" fill="{bg}"/>'
+    flags = round(width / 44)
+    if mode == "study":                   # 모눈 칠판
+        lines = "".join(f"M{x} 0V{height}" for x in range(24, int(width), 24)) + "".join(f"M0 {y}H{width}" for y in range(24, int(height), 24))
+        out += f'<path d="{lines}" stroke="{colors["board-ink"]}" stroke-opacity=".08" stroke-width="1"/>'
+        return out + f'<rect y="{floor}" width="{width}" height="{height - floor}" fill="{colors["tray-bg"]}"/><path d="M0 {floor}H{width}" stroke="{colors["board-border"]}" stroke-width="5"/>'
+    if night:
+        out += "".join(f'<circle cx="{rand.uniform(0, width):.0f}" cy="{rand.uniform(0, floor):.0f}" r="{rand.choice((1.5, 2, 3))}" fill="#fff" opacity="{rand.choice((.35, .6, .85))}"/>' for _ in range(int(width / 9)))
+        out += "".join(art.tree(x, floor + 8, rand.randint(80, 130), "#1F5A48") for x in range(20, int(width), 128))
+    elif mode == "celebrate":
+        out += f'<g opacity=".5">{art.confetti(rand, width, floor, ["#FF8A73", "#FFD166", "#8CCFD3", "#B79AE8"], int(width / 16))}</g>'
+    else:
+        out += "".join(art.cloud(x, rand.randint(150, 260), 46, opacity=.6) for x in range(70, int(width), 190))
+        out += art.ridge(width, floor + 10, 90, max(4, round(width / 130)), "#C9D8A4", 3, floor + 20)
+    if night:                             # 전구 줄
+        d, bulbs = "M0 4", ""
+        for k in range(flags):
+            x0, step = k * width / flags, width / flags
+            d += f" Q{x0 + step / 2:.0f} 20 {x0 + step:.0f} 4"
+            bulbs += f'<circle class="twinkle" style="animation-delay:-{k * .4 % 2.2:.1f}s" cx="{x0 + step / 2:.0f}" cy="17" r="5.5" fill="{("#FF6B6B", "#FFE08A", "#7BE0A8", "#8EC9FF")[k % 4]}"/>'
+        out += f'<path d="{d}" stroke="#0B1D30" stroke-width="2.5" fill="none"/>{bulbs}'
+    else:
+        out += art.bunting(width, 2, 4, ["#FF8A73", "#FFD166", "#8CCFD3", "#B79AE8"] if mode == "celebrate" else ["#FB8500", "#FFE8B8", "#219EBC"], flags, 20)
+    wave = "".join(f" Q{x + 40} {floor - 9} {x + 80} {floor} T{x + 160} {floor}" for x in range(0, int(width), 160))
+    return out + f'<path d="M0 {floor}{wave} V{height} H0Z" fill="{ground}"/>'
 
 
 def ladder_svg(members, roles, rungs, walked, animate, added=None):
-    """사다리 그림: 위에 멤버, 아래에 역할. 앞에서부터 walked명까지 내려간 길을 색으로 칠한다.
-    animate면 마지막 사람의 공이 위에서부터 사다리를 따라 내려가 역할에 도착한다.
-    아직 아무도 도착하지 않은 역할은 '?'로 가린다. added는 사람이 직접 추가한 가로줄 (빨간색)"""
-    gap, top, row_h = 110, 50, 34
-    width = gap * len(members)
-    bottom = top + row_h * len(rungs)
-    x = [gap / 2 + i * gap for i in range(len(members))]
-    parts = [f'<svg viewBox="0 0 {width} {bottom + 50}" width="{width}" height="{bottom + 50}" '
-             f'xmlns="http://www.w3.org/2000/svg">{LADDER_STYLE}']
-    for xi in x:
-        parts.append(f'<line x1="{xi}" y1="{top}" x2="{xi}" y2="{bottom}" stroke="#14532D" stroke-width="4"/>')
+    """사다리 그림: 위에 번호 공과 이름표, 아래에 상자. 앞에서부터 walked명까지 내려간 길을 색으로 칠한다.
+    animate면 마지막 사람의 토끼가 사다리를 타고 내려가 상자를 연다.
+    아직 아무도 도착하지 않은 상자는 닫혀 있다. added는 사람이 직접 추가한 가로줄 (빨간색)"""
+    mode = st.session_state.get("theme", "xmas")
+    skin = st.session_state.get("study_skin", "grape")
+    colors = palette(mode, skin)
+    stripes, rung_color, boxes, ribbon, ground, wear = LOOK[mode]
+    line = scenes.LINE
+    bottom = TOP + ROW * len(rungs)
+    width, height, floor = max(MIN_WIDTH, GAP * len(members)), bottom + 144, bottom + 44
+    left = (width - GAP * len(members)) / 2
+    x = [left + GAP / 2 + i * GAP for i in range(len(members))]
+    parts = [f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">{LADDER_STYLE}'
+             f'<defs><pattern id="pole" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)">'
+             f'<rect width="16" height="16" fill="{stripes[0]}"/><rect width="16" height="8" fill="{stripes[1]}"/></pattern></defs>',
+             backdrop(mode, width, height, floor, colors, ground)]
     for r, row in enumerate(rungs):
-        y = top + row_h * (r + 0.5)
+        y = TOP + ROW * (r + .5)
         for i in row:
             mine = added is not None and i in added[r]
-            parts.append(f'<line x1="{x[i]}" y1="{y}" x2="{x[i + 1]}" y2="{y}" '
-                         f'stroke="{"#E11D48" if mine else "#C8BC9E"}" stroke-width="{5 if mine else 4}"/>')   # 기본 줄은 흐리게: 지나간 길이 잘 보이게
+            parts.append(f'<rect x="{x[i]}" y="{y - 5}" width="{GAP}" height="10" fill="{"#FF2D46" if mine else rung_color}" stroke="{"#fff" if mine else line}" stroke-width="2.5"/>')
+    for xi in x:
+        parts.append(f'<rect x="{xi - 6}" y="{TOP - 8}" width="12" height="{bottom - TOP + 16}" rx="6" fill="url(#pole)" stroke="{line}" stroke-width="2.5"/>')
 
-    reached_by = {}                       # 아래 칸 -> 그 칸에 도착한 멤버 번호
+    reached_by, rider = {}, ""            # 아래 칸 -> 그 칸에 도착한 멤버 번호, 내려가는 토끼
     for i, member in enumerate(members):
-        pos, points = i, [(x[i], top)]
+        pos, points = i, [(x[i], TOP)]
         for r, row in enumerate(rungs):   # descend()와 같은 규칙으로 내려간다
-            y = top + row_h * (r + 0.5)
+            y = TOP + ROW * (r + .5)
             step = 1 if pos in row else -1 if pos - 1 in row else 0
             if step:
                 points += [(x[pos], y), (x[pos + step], y)]
@@ -276,31 +373,35 @@ def ladder_svg(members, roles, rungs, walked, animate, added=None):
         if i < walked:
             length = sum(abs(a[0] - b[0]) + abs(a[1] - b[1]) for a, b in zip(points, points[1:]))
             d = "M" + " L".join(f"{px:.0f} {py:.0f}" for px, py in points)
-            style = f"stroke:{dark(i)}"
+            move = f"stroke-dasharray:{length:.0f};stroke-dashoffset:{length:.0f};animation:walk {WALK}s linear forwards" if current else ""
+            for ink, thick in ((line, 13), (color(i), 8)):       # 테두리를 먼저, 색을 그 위에
+                parts.append(f'<path d="{d}" fill="none" stroke="{ink}" stroke-width="{thick}" stroke-linecap="butt" stroke-linejoin="round" style="{move}"/>')
             if current:
-                style += f";stroke-dasharray:{length:.0f};stroke-dashoffset:{length:.0f};animation:walk {WALK}s linear forwards"
-            parts.append(f'<path d="{d}" fill="none" stroke-width="8" stroke-linecap="round" '
-                         f'stroke-linejoin="round" opacity=".9" style="{style}"/>')
-            if current:                   # 길 끝에서 공이 굴러 내려간다
-                parts.append(f'<circle r="13" fill="{color(i)}" stroke="#1E293B" stroke-width="2">'
-                             f'<animateMotion dur="{WALK}s" fill="freeze" calcMode="linear" path="{d}"/></circle>')
-        name_style = f"fill:{dark(i)}" if i < walked else "fill:#1E293B"
-        if current:
-            name_style += ";text-decoration:underline"
-        parts.append(f'<text x="{x[i]}" y="{top - 14}" text-anchor="middle" style="{name_style}">'
-                     f'{i + 1}. {html.escape(member)}</text>')
+                bunny = (f'<circle r="29" fill="{color(i)}" stroke="#fff" stroke-width="3" opacity=".92"/>'
+                         f'<g class="hop"><g transform="translate(0 27) scale(.27)">{scenes.rabbit(0, 0, wear)}</g></g>')
+                rider = (f'<g class="move">{bunny}<animateMotion dur="{WALK}s" fill="freeze" calcMode="linear" path="{d}"/></g>'
+                         f'<g class="rest" transform="translate({x[pos]} {bottom})">{bunny}</g>')
 
+    for i, member in enumerate(members):
+        now = animate and i == walked - 1
+        parts.append(tag(x[i], 63, member, colors["badge"] if now else "#FFFFFF", color(i) if i < walked and not now else line, 2) + number_ball(x[i], 46, i))
     for j, role in enumerate(roles):
-        i = reached_by[j]
-        if i >= walked:                   # 아직 아무도 안 온 칸은 가린다
-            parts.append(f'<text x="{x[j]}" y="{bottom + 34}" text-anchor="middle" fill="#94A3B8">?</text>')
+        i, at = reached_by[j], bottom + 66
+        body = boxes[j % len(boxes)]
+        closed = gift_box(x[j], at, body, ribbon, False)
+        if i >= walked:                   # 아직 아무도 안 온 상자는 닫아 둔다
+            parts.append(closed)
             continue
-        cls, delay = ("pending", f";animation-delay:{WALK}s") if animate and i == walked - 1 else ("", "")
-        parts.append(f'<text class="{cls}" x="{x[j]}" y="{bottom + 34}" text-anchor="middle" '
-                     f'style="fill:{dark(i)}{delay}">{html.escape(role)}</text>')
-    parts.append("</svg>")
-    data = base64.b64encode("".join(parts).encode("utf-8")).decode("ascii")
-    return f'<div class="ladder"><img alt="사다리" src="data:image/svg+xml;base64,{data}"></div>'
+        opened = gift_box(x[j], at, body, ribbon, True) + f'<g transform="translate({x[j]} {at - 14}) scale(.72)">{number_ball(0, 0, i)}</g>' + tag(x[j], at + 5, role, "#FFFFFF", color(i), 3, 17)
+        if animate and i == walked - 1:
+            parts.append(f'<g class="gone" style="animation-delay:{WALK}s">{closed}</g><g class="pending" style="animation-delay:{WALK}s">{opened}</g>')
+        else:
+            parts.append(opened)
+    data = scenes.src("".join(parts) + rider + "</svg>")
+    # 사람이 많으면 글자를 줄이는 대신 그림을 옆으로 밀어 본다. 표시(i)가 있는 곳이 처음에 보인다
+    look = x[max(0, min(walked - animate, len(members) - 1))] / width * 100
+    return (f'<div class="ladder"><div class="wide" style="min-width:{width * .52:.0f}px"><img alt="사다리" src="{data}">'
+            f'<i style="left:{look:.1f}%"></i></div></div>')
 
 
 def add_rung(col):

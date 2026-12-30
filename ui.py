@@ -121,6 +121,52 @@ BASE = """
 """
 
 
+# 기기에 맞추기: 두 앱의 꾸미기 뒤에 덧입힌다. 좁은 화면과 눕힌 휴대폰은 메뉴를 한 줄로 줄이고, 손가락으로 누르는 기기는 글씨와 버튼을 키운다
+DEVICES = """
+<style>
+.stApp :is(.st-key-tabs, .st-key-tools) a p { overflow: visible; }
+@media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+    .stApp .stMainBlockContainer { padding: .6rem .8rem calc(2rem + env(safe-area-inset-bottom)); }
+    .stApp .stMainBlockContainer > [data-testid="stVerticalBlock"] { gap: .55rem; }
+    .stAppHeader, .stAppHeader * { pointer-events: none; } [data-testid="stMainMenu"] { display: none; }   /* 점 세 개 메뉴가 탭을 가리지 않게 한다 */
+    /* 화면 탭: 옆으로 미는 한 줄. 아래로 내려도 위에 붙어 있다 */
+    .stMainBlockContainer [data-testid="stLayoutWrapper"]:has(> .st-key-tabs) { position: sticky; top: 0; z-index: 50; }
+    .stApp .st-key-tabs { background: __BAR__; margin-inline: -.8rem; width: calc(100% + 1.6rem); padding: 6px .8rem 8px; box-sizing: border-box; }
+    .stApp :is(.st-key-tabs, .st-key-tools) { display: flex; flex-flow: row nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; scroll-padding-inline: 40px; }
+    .stApp :is(.st-key-tabs, .st-key-tools) > div { flex: 0 0 auto; width: auto; }
+    .stApp :is(.st-key-tabs, .st-key-tools) > div div:not([data-testid="stMarkdownContainer"]) { width: auto; }
+    .stApp :is(.st-key-tabs, .st-key-tools) a { height: 44px; padding: 0 12px; }
+    .stApp [class*="st-key-tab_on"] { scroll-initial-target: nearest; }
+    .stApp .st-key-tools { min-height: 52px; padding: 2px 0 5px; box-sizing: border-box; } .stMainBlockContainer [data-testid="stLayoutWrapper"]:has(> .st-key-tools) { flex-shrink: 0; min-height: 52px; }
+    .st-key-view_mode [role="radiogroup"], .st-key-view_mode [role="group"], .st-key-view_mode [data-testid="stButtonGroup"] > div { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }
+    .st-key-view_mode button { flex: 0 0 auto; }
+    .who { margin-top: -.2rem; }
+    /* 숫자 카드 셋은 세로로 쌓지 않고 나란히 놓는다 */
+    .stApp [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) { flex-wrap: nowrap; gap: 6px; align-items: stretch; }
+    .stApp [data-testid="stColumn"]:has([data-testid="stMetric"]) { min-width: 0; flex: 1 1 0; }
+    .stApp [data-testid="stColumn"]:has([data-testid="stMetric"]) div { height: 100%; } .stApp [data-testid="stColumn"] [data-testid="stMetric"] { padding: 10px 7px !important; } .stApp [data-testid="stMetric"] div { height: auto !important; } .stApp [data-testid="stMetric"] > div { padding: 0 !important; }
+    .stApp [data-testid="stMetric"] :is([data-testid="stMetricLabel"], [data-testid="stMetricValue"]), .stApp [data-testid="stMetric"] :is([data-testid="stMetricLabel"], [data-testid="stMetricValue"]) * { white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; }
+    .stApp .st-key-card [data-testid="stMetricLabel"] p { font-size: .82rem; line-height: 1.3; } .stApp [data-testid="stMetricValue"] { font-size: 1rem; font-weight: 800; line-height: 1.35; letter-spacing: -.02em; }
+    /* 숫자와 시간 칸은 두 개씩 */
+    .stApp [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] :is([data-testid="stNumberInput"], [data-testid="stTimeInput"])) { gap: .8rem; align-items: flex-end; }
+    .stApp [data-testid="stColumn"]:has(:is([data-testid="stNumberInput"], [data-testid="stTimeInput"])) { min-width: 0; flex: 1 1 calc(50% - .4rem); }
+    .stApp [data-testid="stColumn"] [data-testid="stNumberInputContainer"] button { display: none; }   /* 반 칸짜리 숫자 칸은 −/+ 대신 숫자를 다 보여 준다 */
+    .stApp .st-key-card [data-testid="stElementToolbar"] { display: none; }
+    .stApp .st-key-card .stFormSubmitButton, .stApp .st-key-card .stFormSubmitButton button { width: 100%; }
+}
+@media (max-width: 640px), (pointer: coarse) {
+    /* 아이폰은 글씨가 16px보다 작은 칸을 누르면 화면을 확대한다 */
+    .stApp :is(input, textarea, [data-baseweb="select"], [data-baseweb="select"] *, [data-testid="stDateInputField"] *, [data-testid="stTimeInputTimeDisplay"]) { font-size: 16px; }
+    .stApp [data-testid="stButtonGroup"] button { min-height: 40px; }
+    .stApp [data-testid="stNumberInputContainer"] button { min-width: 36px; }
+    .stApp button { touch-action: manipulation; }
+    .stApp [data-testid="stTooltipIcon"] button { position: relative; } .stApp [data-testid="stTooltipIcon"] button::after { content: ""; position: absolute; inset: -12px; }
+}
+@media (hover: none) { .stApp.stApp button:is([kind^="secondary"], [kind^="primary"]):hover:not(:disabled):not(:active), .stApp.stApp a[kind^="secondary"]:hover:not(:active) { transform: none; filter: none; } }
+</style>
+"""
+
+
 def yearend():
     """연말 파티 전용판(yearend_app.py)인가"""
     return st.session_state.get("edition") == "yearend"
@@ -145,7 +191,8 @@ def keep_settings():
 
 def style(mode, skin):
     colors = "".join(f"--{name}: {value}; " for name, value in palette(mode, skin).items())
-    st.html(BASE.replace("__FONT__", FONT_URL).replace("__VARS__", colors).replace("__EDGE__", "6px" if mode == "study" else "2.5px") + (classic.STYLE + classic.SLEIGH if yearend() else ""))
+    st.html(BASE.replace("__FONT__", FONT_URL).replace("__VARS__", colors).replace("__EDGE__", "6px" if mode == "study" else "2.5px") + (classic.STYLE + classic.SLEIGH if yearend() else "")
+            + DEVICES.replace("__BAR__", "#0F3D2E" if yearend() else "var(--bg)"))
 
 
 def mode_switcher(first):
